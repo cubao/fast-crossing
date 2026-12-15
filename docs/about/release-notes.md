@@ -10,6 +10,10 @@ To upgrade `fast-crossing` to the latest version, use pip:
 pip install -U fast-crossing
 ```
 
+## Version 0.2.0
+
+*   Build macOS universal2 wheels on the macOS 15 runner instead of macOS 14.
+
 ## Version 0.1.8
 
 *   Add `FastCrossing.nearest_projection()` to find the nearest point on a
