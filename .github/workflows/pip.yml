@@ -16,6 +16,13 @@ jobs:
       matrix:
         platform: [windows-latest, macos-latest, ubuntu-latest]
         python-version: ["3.9", "3.12"]
+        exclude:
+          - platform: ubuntu-latest
+            python-version: "3.9"
+        include:
+          # setup-python does not provide 3.9 on Ubuntu 26.04.
+          - platform: ubuntu-22.04
+            python-version: "3.9"
 
     steps:
     - uses: actions/checkout@v4

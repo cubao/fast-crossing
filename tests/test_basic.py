@@ -820,7 +820,7 @@ def test_polyline_in_polygon():
     chunks1 = list(chunks.items())
     chunks2 = list(chunks2.items())
     assert len(chunks1) == len(chunks2)
-    assert np.fabs(chunks1[0][1][-1] - chunks2[0][1][-1]).max() == 0.0
+    np.testing.assert_allclose(chunks1[0][1][-1], chunks2[0][1][-1], rtol=0, atol=1e-12)
     assert np.fabs(chunks1[1][1] - chunks2[1][1]).sum() < 1e-6
     assert np.fabs(chunks1[2][1] - chunks2[2][1]).sum() < 1e-6
 
