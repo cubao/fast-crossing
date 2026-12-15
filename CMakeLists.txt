@@ -37,11 +37,16 @@ set(PYBIND11_CPP_STANDARD -std=c++17)
 # https://scikit-build-core.readthedocs.io/en/latest/getting_started.html
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 find_package(pybind11 CONFIG REQUIRED)
-execute_process(
-  COMMAND "${Python_EXECUTABLE}" -c
-          "import cubao_headers; print(cubao_headers.get_include())"
-  OUTPUT_VARIABLE CUBAO_HEADERS_INCLUDE_DIR
-  OUTPUT_STRIP_TRAILING_WHITESPACE)
+set(CUBAO_HEADERS_INCLUDE_DIR
+    ""
+    CACHE PATH "Path to a local cubao/headers include directory")
+if(NOT CUBAO_HEADERS_INCLUDE_DIR)
+  execute_process(
+    COMMAND "${Python_EXECUTABLE}" -c
+            "import cubao_headers; print(cubao_headers.get_include())"
+    OUTPUT_VARIABLE CUBAO_HEADERS_INCLUDE_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE)
+endif()
 
 file(GLOB SRCS src/*.cpp)
 python_add_library(_core MODULE ${SRCS} WITH_SOABI)

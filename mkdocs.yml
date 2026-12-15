@@ -10,6 +10,7 @@ theme: readthedocs
 nav:
     - Home: index.md
     - Usage: usage.md
+    - Nearest polyline projection: examples.md
     - MISC:
       - point-in-polygon-test: point-in-polygon.md
       - polyline-in-polygon-clipping: polyline-in-polygon.md

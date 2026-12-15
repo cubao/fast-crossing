@@ -31,6 +31,17 @@ pip install git+https://github.com/cubao/fast-crossing.git
 
 (you can build wheels for later reuse by ` pip wheel git+https://github.com/cubao/fast-crossing.git`)
 
+To develop against a sibling `headers` checkout before its next release,
+install the build tools (`scikit-build-core` and `pybind11`) in your environment,
+then run from the `fast-crossing` repository:
+
+```bash
+python -m pip install --no-build-isolation -e . \
+  -Ccmake.define.CUBAO_HEADERS_INCLUDE_DIR="$(cd ../headers && pwd)/include"
+```
+
+See [nearest polyline projection](docs/examples.md) for query examples.
+
 ### in the browser (pyodide / wasm)
 
 A pyodide wheel is built by the `Wheel on pyodide` job in

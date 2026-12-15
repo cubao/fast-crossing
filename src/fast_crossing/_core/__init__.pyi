@@ -11,6 +11,7 @@ __all__: list[str] = [
     "KdTree",
     "LineSegment",
     "PolylineRuler",
+    "ProjectedPoint",
     "Quiver",
     "ScanlineHit",
     "ScanlineHitFilterOptions",
@@ -201,6 +202,15 @@ class Arrow:
         """
         Get the upward direction of the Arrow
         """
+
+class ProjectedPoint:
+    position: numpy.ndarray[numpy.float64[3, 1]]
+    distance: float
+    polyline_index: int
+    segment_index: int
+    t: float
+    @property
+    def ref(self) -> tuple[int, float]: ...
 
 class FastCrossing:
     def __init__(self, *, is_wgs84: bool = False) -> None:
@@ -593,14 +603,14 @@ class FastCrossing:
         :param indexes: The indexes to query
         :return: The point indexes
         """
-    def polyline_ruler(self, index: int) -> ...:
+    def polyline_ruler(self, index: int) -> PolylineRuler | None:
         """
         Get a specific polyline ruler.
 
         :param index: Index of the polyline
         :return: Polyline ruler for the specified index
         """
-    def polyline_rulers(self) -> dict[int, ...]:
+    def polyline_rulers(self) -> dict[int, PolylineRuler]:
         """
         Get all polyline rulers.
 
@@ -661,7 +671,8 @@ class FastCrossing:
         sort: bool = True,
     ) -> list[numpy.ndarray[numpy.int32[2, 1]]]:
         """
-        Find polylines within a bounding box.
+        Return (polyline_index, segment_index) labels for overlapping segment
+        boxes, or (polyline_index, point_index) for vertices inside the box.
 
         :param min: Minimum corner of the bounding box
         :param max: Maximum corner of the bounding box
@@ -707,6 +718,31 @@ class FastCrossing:
         :param sort: Whether to sort the results, defaults to true
         :return: Polylines within the rotated rectangle
         """
+
+    def within_segment_ranges(
+        self,
+        *,
+        min: numpy.ndarray[numpy.float64[2, 1]],
+        max: numpy.ndarray[numpy.float64[2, 1]],
+    ) -> dict[int, tuple[int, int]]:
+        """Return the inclusive segment-index envelope per polyline."""
+    def query(
+        self,
+        position: numpy.ndarray[numpy.float64[3, 1]],
+        radius: float,
+        *,
+        max_z_offset: float = 0.0,
+        direction: numpy.ndarray[numpy.float64[3, 1]] | None = None,
+        max_angle_offset: float | None = None,
+    ) -> list[ProjectedPoint]:
+        """Project onto candidate segments within radius, one hit per polyline."""
+    def nearest_projection(
+        self,
+        position: numpy.ndarray[numpy.float64[3, 1]],
+        *,
+        radius: float | None = None,
+    ) -> ProjectedPoint | None:
+        """Return the globally nearest projected segment point."""
 
 class FlatBush:
     @typing.overload
@@ -1433,6 +1469,22 @@ class PolylineRuler:
         """
         Get the local coordinate frame at a specific cumulative distance.
         """
+    def nearest(
+        self,
+        point: numpy.ndarray[numpy.float64[3, 1]],
+        seg_min: int | None = None,
+        seg_max: int | None = None,
+    ) -> tuple[numpy.ndarray[numpy.float64[3, 1]], float, int, float]:
+        """Return (position, distance, segment_index, t) over inclusive bounds."""
+    def nearest_under_dir(
+        self,
+        point: numpy.ndarray[numpy.float64[3, 1]],
+        dir: numpy.ndarray[numpy.float64[3, 1]],
+        max_angle_offset: float,
+        seg_min: int | None = None,
+        seg_max: int | None = None,
+    ) -> tuple[numpy.ndarray[numpy.float64[3, 1]], float, int, float] | None:
+        """Like nearest, but only consider segments within the angle in degrees."""
     def pointOnLine(
         self, P: numpy.ndarray[numpy.float64[3, 1]]
     ) -> tuple[numpy.ndarray[numpy.float64[3, 1]], int, float]:
@@ -1905,4 +1957,4 @@ def snap_onto_2d(
     Snap P onto line segment AB
     """
 
-__version__: str = "0.1.7"
+__version__: str = "0.1.8"
