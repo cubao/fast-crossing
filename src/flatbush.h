@@ -148,6 +148,9 @@ template <typename TCoord> void FlatBush<TCoord>::Finish()
         NodeSize = 2;
 
     NumItems = Boxes.size();
+    if (NumItems == 0) {
+        return;
+    }
 
     // calculate the total number of nodes in the R-tree to allocate space for
     // and the index of each tree level (used in search later)
@@ -162,6 +165,13 @@ template <typename TCoord> void FlatBush<TCoord>::Finish()
 
     TCoord width = Bounds.MaxX - Bounds.MinX;
     TCoord height = Bounds.MaxY - Bounds.MinY;
+    // A horizontal, vertical, or point-like dataset has a collapsed axis.
+    if (width == 0) {
+        width = 1;
+    }
+    if (height == 0) {
+        height = 1;
+    }
 
     HilbertValues.resize(Boxes.size());
     TCoord hilbertMax = TCoord((1 << 16) - 1);
@@ -219,8 +229,7 @@ void FlatBush<TCoord>::Search(TCoord minX, TCoord minY, //
                               TCoord maxX, TCoord maxY,
                               std::vector<int> &results) const
 {
-    if (LevelBounds.size() == 0) {
-        // Must call Finish()
+    if (NumItems == 0 || LevelBounds.empty()) {
         return;
     }
 

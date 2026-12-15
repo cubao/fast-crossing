@@ -7,6 +7,8 @@
 #define CUBAO_FAST_CROSSING_HPP
 
 #include <set>
+#include <map>
+#include <array>
 #include <vector>
 #include <optional>
 #include <limits>
@@ -251,6 +253,15 @@ inline void apply_scanline_hit_filters(std::vector<ScanlineHit> &hits, //
 struct FastCrossing
 {
     using FlatBush = flatbush::FlatBush<double>;
+    using SegmentRanges = std::map<int, std::pair<int, int>>;
+    struct ProjectedPoint
+    {
+        Eigen::Vector3d position;
+        double distance;
+        int polyline_index;
+        int segment_index;
+        double t;
+    };
     using PolylineType = RowVectors;
     using LabelsType = FlatBush::LabelsType;
     using IntersectionType = std::tuple<
@@ -264,6 +275,9 @@ struct FastCrossing
 
     int add_polyline(const PolylineType &polyline, int index = -1)
     {
+        if (!polyline.rows()) {
+            throw std::invalid_argument("empty polyline");
+        }
         bush_.reset();
         return quiver(polyline(0, 0), polyline(0, 1)).add(polyline, index);
     }
@@ -271,6 +285,9 @@ struct FastCrossing
     int add_polyline(const Eigen::Ref<const FlatBush::PolylineType> &polyline,
                      int index = -1)
     {
+        if (!polyline.rows()) {
+            throw std::invalid_argument("empty polyline");
+        }
         bush_.reset();
         return quiver(polyline(0, 0), polyline(0, 1)).add(polyline, index);
     }
@@ -285,10 +302,17 @@ struct FastCrossing
         }
         auto &polylines = quiver_->polylines();
         bush_ = FlatBush(polylines.size());
+        min_xy_scale_.setOnes();
+        if (is_wgs84_) {
+            min_xy_scale_.setConstant(std::numeric_limits<double>::infinity());
+        }
         for (auto &pair : polylines) {
-            auto &idx = pair.first;
-            auto &polyline = pair.second.polyline();
-            bush_->Add(polyline.leftCols<2>(), idx);
+            const auto &ruler = pair.second;
+            bush_->Add(ruler.polyline().leftCols<2>(), pair.first);
+            if (is_wgs84_ && ruler.N() >= 2) {
+                min_xy_scale_ =
+                    min_xy_scale_.cwiseMin(ruler.k().head<2>().cwiseAbs());
+            }
         }
         bush_->Finish();
     }
@@ -619,6 +643,9 @@ struct FastCrossing
            bool segment_wise = true, // else point-wise
            bool sort = true) const
     {
+        if (!quiver_) {
+            return {};
+        }
         auto hits = bush().Search(min[0], min[1], max[0], max[1]);
         if (hits.empty()) {
             return {};
@@ -644,7 +671,7 @@ struct FastCrossing
                     continue;
                 }
                 double y = xyzs(idx[1], 1);
-                if (y < min[1] || y > max[3]) {
+                if (y < min[1] || y > max[1]) {
                     continue;
                 }
                 ret.push_back(idx);
@@ -726,7 +753,7 @@ struct FastCrossing
         double rad = (90.0 - heading) / 180.0 * PI;
         Eigen::Vector2d y(std::cos(rad), std::sin(rad));
         Eigen::Vector2d x(y[1], -y[0]);
-        RowVectorsNx2 polygon(5, 3);
+        RowVectorsNx2 polygon(5, 2);
         polygon.row(0) = width / 2 * x - height / 2 * y;
         polygon.row(1) = width / 2 * x + height / 2 * y;
         polygon.row(2) = -width / 2 * x + height / 2 * y;
@@ -743,7 +770,87 @@ struct FastCrossing
         return within(polygon, segment_wise, sort);
     }
 
-    // nearest
+    // Inclusive segment-index envelope per polyline; may contain gaps.
+    SegmentRanges within_segment_ranges(const Eigen::Vector2d &min,
+                                        const Eigen::Vector2d &max) const
+    {
+        SegmentRanges ranges;
+        for (const auto &label : within(min, max, true, false)) {
+            int seg = label[1];
+            auto [it, inserted] = ranges.try_emplace(label[0], seg, seg);
+            if (!inserted) {
+                it->second.first = std::min(it->second.first, seg);
+                it->second.second = std::max(it->second.second, seg);
+            }
+        }
+        return ranges;
+    }
+
+    // Closest eligible segment projection per polyline within a 3D radius.
+    std::vector<ProjectedPoint>
+    query(const Eigen::Vector3d &position, double radius,
+          double max_z_offset = 0.0,
+          std::optional<Eigen::Vector3d> direction = {},
+          std::optional<double> max_angle_offset = {}) const
+    {
+        if (direction.has_value() != max_angle_offset.has_value()) {
+            throw std::invalid_argument(
+                "specify direction and max_angle_offset together");
+        }
+        Eigen::Vector3d unit_dir;
+        double min_dot = 0.0;
+        if (direction) {
+            std::tie(unit_dir, min_dot) =
+                PolylineRuler::direction_filter(*direction, *max_angle_offset);
+        }
+        std::map<int, ProjectedPoint> best;
+        visit_projections(
+            position, radius, direction ? &unit_dir : nullptr, min_dot,
+            max_z_offset, [&](const ProjectedPoint &hit) {
+                auto [it, inserted] = best.try_emplace(hit.polyline_index, hit);
+                if (!inserted && closer_projection(hit, it->second)) {
+                    it->second = hit;
+                }
+            });
+        std::vector<ProjectedPoint> hits;
+        hits.reserve(best.size());
+        for (const auto &entry : best) {
+            hits.push_back(entry.second);
+        }
+        std::sort(hits.begin(), hits.end(), closer_projection);
+        return hits;
+    }
+
+    // Nearest point anywhere on a segment, not just at an indexed vertex.
+    std::optional<ProjectedPoint>
+    nearest_projection(const Eigen::Vector3d &position,
+                       std::optional<double> radius = {}) const
+    {
+        double bound = radius.value_or(std::numeric_limits<double>::infinity());
+        if (!radius && quiver_ && position.allFinite()) {
+            // The KD tree only supplies a seed. Measure the upper bound in
+            // the ruler's metric, not in the shared KD-tree ENU frame.
+            auto indices = quiver_->nearest(position, 1).first;
+            if (indices.size()) {
+                auto label = point_index(indices[0]);
+                const auto &ruler = *polyline_ruler(label[0]);
+                if (ruler.N() >= 2) {
+                    int seg = std::min(label[1], ruler.N() - 2);
+                    bound = std::get<1>(ruler.nearest(position, seg, seg));
+                }
+            }
+        }
+        std::optional<ProjectedPoint> best;
+        visit_projections(position, bound, nullptr, 0.0, 0.0,
+                          [&](const ProjectedPoint &hit) {
+                              if (!best || closer_projection(hit, *best)) {
+                                  best = hit;
+                              }
+                          });
+        return best;
+    }
+
+    // nearest (vertices)
     std::pair<Eigen::Vector2i, double>
     nearest(const Eigen::Vector3d &position, //
             bool return_squared_l2 = false) const
@@ -1135,6 +1242,61 @@ struct FastCrossing
         return *quiver_;
     }
 
+    static bool closer_projection(const ProjectedPoint &a,
+                                  const ProjectedPoint &b)
+    {
+        return std::tie(a.distance, a.polyline_index, a.segment_index) <
+               std::tie(b.distance, b.polyline_index, b.segment_index);
+    }
+
+    template <typename Visitor>
+    void visit_projections(const Eigen::Vector3d &position, double radius,
+                           const Eigen::Vector3d *unit_dir, double min_dot,
+                           double max_z_offset, Visitor &&visit) const
+    {
+        if (!position.allFinite() || !(radius >= 0.0) ||
+            !std::isfinite(max_z_offset)) {
+            throw std::invalid_argument("expected a finite position/height "
+                                        "limit and a nonnegative radius");
+        }
+        if (!quiver_) {
+            return;
+        }
+        const auto &tree = bush();
+        double inf = std::numeric_limits<double>::infinity();
+        Eigen::Vector2d lo, hi;
+        for (int axis = 0; axis < 2; ++axis) {
+            // Use the smallest scale of all rulers, not the query latitude:
+            // the bbox must cover all segments whose ruler distance <= radius.
+            double scale = min_xy_scale_[axis];
+            double span = scale > 0.0 && std::isfinite(radius)
+                              ? std::nextafter(radius / scale, inf)
+                              : inf;
+            lo[axis] = std::nextafter(position[axis] - span, -inf);
+            hi[axis] = std::nextafter(position[axis] + span, inf);
+        }
+        // Visit actual hits instead of scanning the min/max envelope, which
+        // can span almost the entire polyline when it loops back near itself.
+        for (int idx : tree.Search(lo[0], lo[1], hi[0], hi[1])) {
+            auto label = tree.label(idx);
+            int pid = label[0], seg = label[1];
+            const auto &ruler = *polyline_ruler(pid);
+            auto projection =
+                ruler.nearest_impl(position, seg, seg, unit_dir, min_dot);
+            if (!projection) {
+                continue;
+            }
+            const auto &[point, distance, segment, t] = *projection;
+            if (!std::isfinite(distance) || distance > radius ||
+                (max_z_offset > 0.0 &&
+                 std::abs(point[2] - position[2]) > max_z_offset)) {
+                continue;
+            }
+            visit(ProjectedPoint{point, distance, pid, segment, t});
+        }
+    }
+
+    mutable Eigen::Vector2d min_xy_scale_{1.0, 1.0};
     // auto rebuild flatbush
     mutable std::optional<FlatBush> bush_;
     const FlatBush &bush() const

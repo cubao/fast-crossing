@@ -23,6 +23,27 @@ using rvp = py::return_value_policy;
 
 CUBAO_INLINE void bind_fast_crossing(py::module &m)
 {
+    py::class_<FastCrossing::ProjectedPoint>(m, "ProjectedPoint",
+                                             py::module_local())
+        .def_readonly("position", &FastCrossing::ProjectedPoint::position)
+        .def_readonly("distance", &FastCrossing::ProjectedPoint::distance)
+        .def_readonly("polyline_index",
+                      &FastCrossing::ProjectedPoint::polyline_index)
+        .def_readonly("segment_index",
+                      &FastCrossing::ProjectedPoint::segment_index)
+        .def_readonly("t", &FastCrossing::ProjectedPoint::t)
+        .def_property_readonly("ref",
+                               [](const FastCrossing::ProjectedPoint &h) {
+                                   return py::make_tuple(h.segment_index, h.t);
+                               })
+        .def("__repr__", [](const FastCrossing::ProjectedPoint &h) {
+            return "ProjectedPoint(polyline_index=" +
+                   std::to_string(h.polyline_index) +
+                   ", segment_index=" + std::to_string(h.segment_index) +
+                   ", t=" + std::to_string(h.t) +
+                   ", distance=" + std::to_string(h.distance) + ")";
+        });
+
     py::class_<ScanlineHitFilterOptions>(m, "ScanlineHitFilterOptions",
                                          py::module_local())
         .def(py::init<>(), "Parameters of the perpendicular scanline query "
@@ -229,13 +250,14 @@ CUBAO_INLINE void bind_fast_crossing(py::module &m)
              "max"_a,                 //
              "segment_wise"_a = true, //
              "sort"_a = true,
-             "Find polylines within a bounding box.\n\n"
+             "Find segment boxes overlapping the bounding box, or vertices "
+             "inside it when segment_wise=False.\n\n"
              ":param min: Minimum corner of the bounding box\n"
              ":param max: Maximum corner of the bounding box\n"
              ":param segment_wise: Whether to return segment-wise results, "
              "defaults to true\n"
              ":param sort: Whether to sort the results, defaults to true\n"
-             ":return: Polylines within the bounding box")
+             ":return: (polyline_index, segment_index or point_index) labels")
 
         .def("within",
              py::overload_cast<const Eigen::Ref<const RowVectorsNx2> &, bool,
@@ -271,13 +293,32 @@ CUBAO_INLINE void bind_fast_crossing(py::module &m)
              ":param sort: Whether to sort the results, defaults to true\n"
              ":return: Polylines within the rotated rectangle")
 
-        // nearest
+        .def("within_segment_ranges", &FastCrossing::within_segment_ranges,
+             py::kw_only(), "min"_a, "max"_a,
+             "Return {polyline_index: (seg_min, seg_max)} for segments whose "
+             "bounding boxes intersect the query box. Segment bounds are "
+             "inclusive and are an envelope (there may be gaps).")
+
+        .def("query", &FastCrossing::query, "position"_a, "radius"_a,
+             py::kw_only(), "max_z_offset"_a = 0.0, "direction"_a = py::none(),
+             "max_angle_offset"_a = py::none(),
+             "Project position onto candidate polyline segments inside radius. "
+             "Returns the nearest hit per polyline, sorted by 3D distance. "
+             "With WGS84 input, radius/distance/max_z_offset are meters.")
+
+        .def("nearest_projection", &FastCrossing::nearest_projection,
+             "position"_a, py::kw_only(), "radius"_a = py::none(),
+             "Return the globally nearest projected polyline point (not merely "
+             "the nearest stored vertex), or None when no segment is inside "
+             "radius.")
+
+        // nearest vertices (legacy API)
         .def("nearest",
              py::overload_cast<const Eigen::Vector3d &, bool>(
                  &FastCrossing::nearest, py::const_),
              "position"_a, py::kw_only(), //
              "return_squared_l2"_a = false,
-             "Find the nearest point to a given position.\n\n"
+             "Find the nearest stored vertex to a given position.\n\n"
              ":param position: The query position\n"
              ":param return_squared_l2: Whether to return squared L2 distance, "
              "defaults to false\n"

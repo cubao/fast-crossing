@@ -10,6 +10,17 @@ To upgrade `fast-crossing` to the latest version, use pip:
 pip install -U fast-crossing
 ```
 
+## Version 0.1.8
+
+*   Add `FastCrossing.nearest_projection()` to find the nearest point on a
+    segment, and `FastCrossing.query()` for radius searches with optional
+    height and direction filters. `FastCrossing.nearest()` still finds vertices.
+*   Add `within_segment_ranges()` and `PolylineRuler.nearest()` /
+    `nearest_under_dir()` for projecting within inclusive segment bounds.
+*   Fix bbox vertex filtering, rotated rectangle dimensions, and empty or
+    degenerate FlatBush indices.
+*   Require `cubao-headers>=0.1.2` to build.
+
 ## Version 0.1.7 (2026-10-28)
 
 *   Add batch query APIs, so N points can be queried against one index in a
