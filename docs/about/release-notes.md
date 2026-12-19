@@ -17,7 +17,7 @@ pip install -U fast-crossing
     and expose the projected arc length as `ProjectedPoint.offset`.
 *   Add Cartesian `Polyline`, `PolylineSlice`, `IntervalMap` and
     `PolylineField` for vertex attributes, source offsets and object-preserving
-    projection, intersection and crop queries. Require NumPy 1.21 or later.
+    projection, intersection and crop queries. Declare NumPy as a runtime dependency.
 *   Preserve distinct passes through the same crossing, deduplicate shared
     query vertices and return a finite crop ratio at repeated final vertices.
 

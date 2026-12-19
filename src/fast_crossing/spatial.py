@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Generic, Iterable, TypeVar, cast
+from typing import Callable, Generic, Iterable, TypeVar, Union, cast
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
 
 from ._core import FastCrossing, PolylineRuler, crop, crop_labels
 from ._core import KdTree as _KdTree
-from .polyline import Polyline, PolylineSlice, as_xyz
+from .interval import _Vector
+from .polyline import Polyline, PolylineSlice, _Coordinates, as_xyz
 
 _T = TypeVar("_T")
+_Line = Union[_Coordinates, Polyline, PolylineRuler]
 
 
 class KDTree:
@@ -127,7 +128,7 @@ class PolylineProjection(Generic[_T]):
     item: _T
     distance: float
     offset: float
-    geometry: NDArray[np.float64]
+    geometry: np.ndarray
 
 
 @dataclass(frozen=True, eq=False)
@@ -137,7 +138,7 @@ class PolylineHit(Generic[_T]):
     item: _T
     query_offset: float
     offset: float
-    geometry: NDArray[np.float64] | None
+    geometry: np.ndarray | None
 
 
 @dataclass(frozen=True, eq=False)
@@ -146,10 +147,10 @@ class PolylineCrop(Generic[_T]):
 
     item: _T
     offset_range: tuple[float, float]
-    geometry: NDArray[np.float64] | None
+    geometry: np.ndarray | None
 
 
-def _coords(line: ArrayLike | Polyline | PolylineRuler) -> NDArray[np.float64]:
+def _coords(line: _Line) -> np.ndarray:
     if isinstance(line, Polyline):
         return line.coords
     if isinstance(line, PolylineRuler):
@@ -162,7 +163,7 @@ def _coords(line: ArrayLike | Polyline | PolylineRuler) -> NDArray[np.float64]:
     return xyz
 
 
-def _offset(offsets: NDArray[np.float64], segment: int, t: float) -> float:
+def _offset(offsets: np.ndarray, segment: int, t: float) -> float:
     # Slice offsets come from the source. Remeasuring the clipped geometry
     # can round past the endpoint and make an attribute lookup fail.
     a, b = offsets[segment], offsets[segment + 1]
@@ -181,17 +182,13 @@ class PolylineField(Generic[_T]):
         self,
         items: Iterable[_T],
         *,
-        geometry: Callable[[_T], ArrayLike | Polyline | PolylineRuler] | None = None,
+        geometry: Callable[[_T], _Line] | None = None,
     ):
         self._items = tuple(items)
         self._index = FastCrossing()
-        self._slice_offsets: dict[int, NDArray[np.float64]] = {}
+        self._slice_offsets: dict[int, np.ndarray] = {}
         for i, item in enumerate(self._items):
-            line = (
-                geometry(item)
-                if geometry is not None
-                else cast("ArrayLike | Polyline | PolylineRuler", item)
-            )
+            line = geometry(item) if geometry is not None else cast(_Line, item)
             self._index.add_polyline(_coords(line), index=i)
             if isinstance(line, PolylineSlice):
                 self._slice_offsets[i] = line.offsets
@@ -202,7 +199,7 @@ class PolylineField(Generic[_T]):
         return self._items
 
     def nearest(
-        self, pt: ArrayLike, radius: float, k: int | None = None
+        self, pt: _Vector, radius: float, k: int | None = None
     ) -> list[PolylineProjection[_T]]:
         """Project within an inclusive XYZ radius, breaking ties by input order.
 
@@ -227,7 +224,7 @@ class PolylineField(Generic[_T]):
         return result
 
     def intersections(
-        self, line: ArrayLike | Polyline | PolylineRuler, *, no_geom: bool = False
+        self, line: _Line, *, no_geom: bool = False
     ) -> list[PolylineHit[_T]]:
         """Find crossings in XY. The optional XYZ point lies on the indexed item."""
         coords = _coords(line)
@@ -257,10 +254,10 @@ class PolylineField(Generic[_T]):
         return result
 
     def crops(
-        self, polygon: ArrayLike, *, no_geom: bool = False
+        self, polygon: _Coordinates, *, no_geom: bool = False
     ) -> list[PolylineCrop[_T]]:
         """Clip to a closed XY ring using the boundary rules of crop_labels."""
-        ring = np.ascontiguousarray(as_xyz(polygon)[:, :2])
+        ring: np.ndarray = np.ascontiguousarray(as_xyz(polygon)[:, :2])
         if len(ring) < 4 or not np.array_equal(ring[0], ring[-1]):
             raise ValueError(
                 "expected a closed polygon ring with at least three vertices"

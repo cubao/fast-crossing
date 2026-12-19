@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, Sequence, Union
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
 
 from ._core import PolylineRuler
-from .interval import IntervalMap
+from .interval import IntervalMap, _Values, _Vector
+
+_Coordinates = Union[np.ndarray, Sequence[_Vector]]
 
 
-def as_xyz(coords: ArrayLike) -> NDArray[np.float64]:
+def as_xyz(coords: _Coordinates) -> np.ndarray:
     """Return contiguous, finite XYZ coordinates, padding XY input with zero Z."""
     xyz = np.asarray(coords, dtype=np.float64)
     if xyz.ndim != 2 or xyz.shape[1] not in (2, 3):
@@ -31,13 +32,13 @@ def as_xyz(coords: ArrayLike) -> NDArray[np.float64]:
 class Polyline:
     """An immutable Cartesian XYZ snapshot with named scalar samples per vertex."""
 
-    coords: NDArray[np.float64]
-    offsets: NDArray[np.float64]
-    attributes: Mapping[str, NDArray[np.float64]]
+    coords: np.ndarray
+    offsets: np.ndarray
+    attributes: Mapping[str, np.ndarray]
     _maps: Mapping[str, IntervalMap] = field(repr=False)
 
     def __init__(
-        self, coords: ArrayLike, *, attributes: Mapping[str, ArrayLike] | None = None
+        self, coords: _Coordinates, *, attributes: Mapping[str, _Vector] | None = None
     ):
         xyz = as_xyz(coords)
         if len(xyz) < 2:
@@ -48,9 +49,9 @@ class Polyline:
 
     def _init_line(
         self,
-        coords: NDArray[np.float64],
-        offsets: NDArray[np.float64],
-        attributes: Mapping[str, ArrayLike],
+        coords: np.ndarray,
+        offsets: np.ndarray,
+        attributes: Mapping[str, _Vector],
     ) -> None:
         if not np.isfinite(offsets).all():
             raise ValueError("polyline length must be finite")
@@ -70,11 +71,11 @@ class Polyline:
         """Total XYZ arc length."""
         return float(self.offsets[-1])
 
-    def attribute_at(self, name: str, offset: ArrayLike) -> float | NDArray[np.float64]:
+    def attribute_at(self, name: str, offset: _Values) -> float | np.ndarray:
         """Look up an attribute at local arc length(s)."""
         return self._maps[name].forward(offset)
 
-    def offset_at(self, name: str, value: ArrayLike) -> float | NDArray[np.float64]:
+    def offset_at(self, name: str, value: _Values) -> float | np.ndarray:
         """Look up local arc length(s) from a monotone attribute."""
         return self._maps[name].inverse(value)
 
@@ -122,10 +123,10 @@ class PolylineSlice(Polyline):
             self, "_source_map", IntervalMap([0, self.length], [start, stop])
         )
 
-    def to_source_offset(self, offset: ArrayLike) -> float | NDArray[np.float64]:
+    def to_source_offset(self, offset: _Values) -> float | np.ndarray:
         """Convert local offsets to distances along the source polyline."""
         return self._source_map.forward(offset)
 
-    def from_source_offset(self, offset: ArrayLike) -> float | NDArray[np.float64]:
+    def from_source_offset(self, offset: _Values) -> float | np.ndarray:
         """Convert source offsets inside this slice to local distances."""
         return self._source_map.inverse(offset)

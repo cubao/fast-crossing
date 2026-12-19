@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+from typing import Sequence, Union
+
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+
+_Vector = Union[np.ndarray, Sequence[float]]
+_Values = Union[float, _Vector, Sequence[_Vector]]
 
 
 class _Axis:
     """One direction of an interval map, in increasing input order."""
 
-    def __init__(self, x: NDArray[np.float64], y: NDArray[np.float64]):
+    def __init__(self, x: np.ndarray, y: np.ndarray):
         if x[0] > x[-1]:
             x, y = x[::-1], y[::-1]
         self.monotone = bool(np.all(x[1:] >= x[:-1]))
@@ -18,7 +22,7 @@ class _Axis:
         # Check every adjacent pair, including the interior of a stationary run.
         self.ambiguous = x[1:][(x[1:] == x[:-1]) & (y[1:] != y[:-1])]
 
-    def __call__(self, values: ArrayLike) -> float | NDArray[np.float64]:
+    def __call__(self, values: _Values) -> float | np.ndarray:
         q = np.asarray(values, dtype=np.float64)
         x, y = self.x, self.y
         if not np.all((x[0] <= q) & (q <= x[-1])):
@@ -50,11 +54,11 @@ class IntervalMap:
     must agree for the mapping to be defined there.
     """
 
-    def __init__(self, source: ArrayLike, target: ArrayLike):
+    def __init__(self, source: _Vector, target: _Vector):
         x = np.array(source, dtype=np.float64, copy=True)
         self._init_samples(x, target)
 
-    def _init_samples(self, x: NDArray[np.float64], target: ArrayLike) -> None:
+    def _init_samples(self, x: np.ndarray, target: _Vector) -> None:
         y = np.array(target, dtype=np.float64, copy=True)
         if x.ndim != 1 or x.shape != y.shape or x.size < 2:
             raise ValueError(
@@ -70,19 +74,17 @@ class IntervalMap:
         self._inverse = _Axis(y, x)
 
     @classmethod
-    def _attribute(
-        cls, offsets: NDArray[np.float64], samples: ArrayLike
-    ) -> IntervalMap:
+    def _attribute(cls, offsets: np.ndarray, samples: _Vector) -> IntervalMap:
         # All attributes on a line share its immutable ruler offsets.
         mapping = cls.__new__(cls)
         mapping._init_samples(offsets, samples)
         return mapping
 
-    def forward(self, values: ArrayLike) -> float | NDArray[np.float64]:
+    def forward(self, values: _Values) -> float | np.ndarray:
         """Convert one or more source values, preserving the query shape."""
         return self._forward(values)
 
-    def inverse(self, values: ArrayLike) -> float | NDArray[np.float64]:
+    def inverse(self, values: _Values) -> float | np.ndarray:
         """Convert one or more target values to the source domain."""
         if not self._inverse.monotone:
             raise ValueError("target samples must be monotone for inverse queries")
