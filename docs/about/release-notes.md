@@ -10,6 +10,17 @@ To upgrade `fast-crossing` to the latest version, use pip:
 pip install -U fast-crossing
 ```
 
+## Version 0.2.1
+
+*   Group segment bbox hits into contiguous runs for `FastCrossing.query()`
+    and `nearest_projection()`. Add a keyword-only `k` limit to `query()`
+    and expose the projected arc length as `ProjectedPoint.offset`.
+*   Add Cartesian `Polyline`, `PolylineSlice`, `IntervalMap` and
+    `PolylineField` for vertex attributes, source offsets and object-preserving
+    projection, intersection and crop queries. Declare NumPy as a runtime dependency.
+*   Preserve distinct passes through the same crossing, deduplicate shared
+    query vertices and return a finite crop ratio at repeated final vertices.
+
 ## Version 0.2.0
 
 *   Build macOS universal2 wheels on the macOS 15 runner instead of macOS 14.

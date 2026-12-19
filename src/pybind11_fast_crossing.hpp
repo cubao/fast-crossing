@@ -27,6 +27,9 @@ CUBAO_INLINE void bind_fast_crossing(py::module &m)
                                              py::module_local())
         .def_readonly("position", &FastCrossing::ProjectedPoint::position)
         .def_readonly("distance", &FastCrossing::ProjectedPoint::distance)
+        .def_readonly("offset", &FastCrossing::ProjectedPoint::offset,
+                      "Arc length along the indexed polyline, in meters for "
+                      "WGS84.")
         .def_readonly("polyline_index",
                       &FastCrossing::ProjectedPoint::polyline_index)
         .def_readonly("segment_index",
@@ -41,6 +44,7 @@ CUBAO_INLINE void bind_fast_crossing(py::module &m)
                    std::to_string(h.polyline_index) +
                    ", segment_index=" + std::to_string(h.segment_index) +
                    ", t=" + std::to_string(h.t) +
+                   ", offset=" + std::to_string(h.offset) +
                    ", distance=" + std::to_string(h.distance) + ")";
         });
 
@@ -301,10 +305,11 @@ CUBAO_INLINE void bind_fast_crossing(py::module &m)
 
         .def("query", &FastCrossing::query, "position"_a, "radius"_a,
              py::kw_only(), "max_z_offset"_a = 0.0, "direction"_a = py::none(),
-             "max_angle_offset"_a = py::none(),
-             "Project position onto candidate polyline segments inside radius. "
-             "Returns the nearest hit per polyline, sorted by 3D distance. "
-             "With WGS84 input, radius/distance/max_z_offset are meters.")
+             "max_angle_offset"_a = py::none(), "k"_a = py::none(),
+             "Search segment boxes, then project within each candidate run. "
+             "Return at most k polylines (default all), one hit per polyline, "
+             "ordered by 3D distance then polyline index. With WGS84 input, "
+             "radius, distance, offset and max_z_offset are in meters.")
 
         .def("nearest_projection", &FastCrossing::nearest_projection,
              "position"_a, py::kw_only(), "radius"_a = py::none(),

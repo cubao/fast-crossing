@@ -261,6 +261,7 @@ struct FastCrossing
         int polyline_index;
         int segment_index;
         double t;
+        double offset = 0.0; // arc length along the indexed polyline
     };
     using PolylineType = RowVectors;
     using LabelsType = FlatBush::LabelsType;
@@ -455,19 +456,8 @@ struct FastCrossing
         });
         if (dedup) {
             auto last = std::unique(
-                ret.begin(), ret.end(), [](const auto &t1, const auto &t2) {
-                    // xy, ts, (poly_idx, seg_idx), (poly_idx, seg_idx)
-                    if (std::get<3>(t1)[0] != std::get<3>(t2)[0]) {
-                        return false;
-                    }
-                    return (std::get<3>(t1)[1] == std::get<3>(t2)[1] &&
-                            std::get<1>(t1)[1] == std::get<1>(t2)[1]) ||
-                           ((std::get<3>(t1)[1] + 1) == std::get<3>(t2)[1] &&
-                            std::get<1>(t1)[1] == 1.0 &&
-                            std::get<1>(t2)[1] == 0.0) ||
-                           ((std::get<3>(t1)[1] - 1) == std::get<3>(t2)[1] &&
-                            std::get<1>(t1)[1] == 0.0 &&
-                            std::get<1>(t2)[1] == 1.0);
+                ret.begin(), ret.end(), [](const auto &a, const auto &b) {
+                    return indexed_location(a) == indexed_location(b);
                 });
             ret.erase(last, ret.end());
         }
@@ -492,27 +482,28 @@ struct FastCrossing
                 auto &label_of_curr_seg = std::get<2>(h);
                 label_of_curr_seg[1] = i;
             }
-            bool has_dup = false;
-            if (dedup && !ret.empty()) {
-                // xy, ts, label1, label2
-                auto &prev = ret.back();
-                auto &curr = hit.front();
-                auto &prev_label = std::get<3>(prev);
-                auto &curr_label = std::get<3>(curr);
-                if ((prev_label == curr_label &&
-                     std::get<1>(prev)[1] == std::get<1>(curr)[1]) ||
-                    (prev_label[0] == curr_label[0] &&
-                     (prev_label[1] + 1) == curr_label[1] &&
-                     std::get<1>(prev)[1] == 1.0 &&
-                     std::get<1>(curr)[1] == 0.0) ||
-                    (prev_label[0] == curr_label[0] &&
-                     (prev_label[1] - 1) == curr_label[1] &&
-                     std::get<1>(prev)[1] == 0.0 &&
-                     std::get<1>(curr)[1] == 1.0)) {
-                    has_dup = true;
+            // Only a shared query vertex can duplicate a hit on the
+            // preceding segment. A later pass through the same XY has
+            // its own query offset, even if the indexed label is identical.
+            if (dedup && !ret.empty() && std::get<1>(hit.front())[0] == 0.0 &&
+                std::get<1>(ret.back())[0] == 1.0 &&
+                std::get<2>(ret.back())[1] == i - 1) {
+                std::set<std::tuple<int, int, double>> previous;
+                for (auto it = ret.rbegin();
+                     it != ret.rend() && std::get<2>(*it)[1] == i - 1 &&
+                     std::get<1>(*it)[0] == 1.0;
+                     ++it) {
+                    previous.insert(indexed_location(*it));
                 }
+                hit.erase(std::remove_if(hit.begin(), hit.end(),
+                                         [&](const auto &h) {
+                                             return std::get<1>(h)[0] == 0.0 &&
+                                                    previous.count(
+                                                        indexed_location(h));
+                                         }),
+                          hit.end());
             }
-            ret.insert(ret.end(), hit.begin() + (has_dup ? 1 : 0), hit.end());
+            ret.insert(ret.end(), hit.begin(), hit.end());
         }
         return ret;
     }
@@ -775,12 +766,11 @@ struct FastCrossing
                                         const Eigen::Vector2d &max) const
     {
         SegmentRanges ranges;
-        for (const auto &label : within(min, max, true, false)) {
-            int seg = label[1];
-            auto [it, inserted] = ranges.try_emplace(label[0], seg, seg);
-            if (!inserted) {
-                it->second.first = std::min(it->second.first, seg);
-                it->second.second = std::max(it->second.second, seg);
+        if (quiver_) {
+            const auto &tree = bush();
+            auto ids = tree.Search(min[0], min[1], max[0], max[1]);
+            for (const auto &[pid, span] : segment_spans(tree, ids)) {
+                ranges.emplace(pid, std::make_pair(span.first, span.last));
             }
         }
         return ranges;
@@ -791,8 +781,12 @@ struct FastCrossing
     query(const Eigen::Vector3d &position, double radius,
           double max_z_offset = 0.0,
           std::optional<Eigen::Vector3d> direction = {},
-          std::optional<double> max_angle_offset = {}) const
+          std::optional<double> max_angle_offset = {},
+          std::optional<int> k = {}) const
     {
+        if (k && *k < 0) {
+            throw std::invalid_argument("k must be non-negative");
+        }
         if (direction.has_value() != max_angle_offset.has_value()) {
             throw std::invalid_argument(
                 "specify direction and max_angle_offset together");
@@ -803,21 +797,34 @@ struct FastCrossing
             std::tie(unit_dir, min_dot) =
                 PolylineRuler::direction_filter(*direction, *max_angle_offset);
         }
-        std::map<int, ProjectedPoint> best;
-        visit_projections(
-            position, radius, direction ? &unit_dir : nullptr, min_dot,
-            max_z_offset, [&](const ProjectedPoint &hit) {
-                auto [it, inserted] = best.try_emplace(hit.polyline_index, hit);
-                if (!inserted && closer_projection(hit, it->second)) {
-                    it->second = hit;
-                }
-            });
         std::vector<ProjectedPoint> hits;
-        hits.reserve(best.size());
-        for (const auto &entry : best) {
-            hits.push_back(entry.second);
+        if (k == 0) {
+            validate_projection(position, radius, max_z_offset);
+            return hits;
         }
-        std::sort(hits.begin(), hits.end(), closer_projection);
+        visit_projections(position, radius, direction ? &unit_dir : nullptr,
+                          min_dot, max_z_offset,
+                          [&](const ProjectedPoint &hit) {
+                              if (k == 1 && !hits.empty()) {
+                                  if (closer_projection(hit, hits.front())) {
+                                      hits.front() = hit;
+                                  }
+                              } else {
+                                  hits.push_back(hit);
+                              }
+                          });
+        if (k && hits.size() > static_cast<size_t>(*k)) {
+            std::partial_sort(hits.begin(), hits.begin() + *k, hits.end(),
+                              closer_projection);
+            hits.resize(*k);
+        } else {
+            std::sort(hits.begin(), hits.end(), closer_projection);
+        }
+        // Only materialize the ruler's cumulative distances for returned lines.
+        for (auto &hit : hits) {
+            hit.offset = polyline_ruler(hit.polyline_index)
+                             ->range(hit.segment_index, hit.t);
+        }
         return hits;
     }
 
@@ -847,6 +854,10 @@ struct FastCrossing
                                   best = hit;
                               }
                           });
+        if (best) {
+            best->offset = polyline_ruler(best->polyline_index)
+                               ->range(best->segment_index, best->t);
+        }
         return best;
     }
 
@@ -1242,6 +1253,15 @@ struct FastCrossing
         return *quiver_;
     }
 
+    // Both adjacent segments identify the same indexed vertex.
+    static std::tuple<int, int, double>
+    indexed_location(const IntersectionType &hit)
+    {
+        const auto &label = std::get<3>(hit);
+        double t = std::get<1>(hit)[1];
+        return {label[0], label[1] + (t == 1.0), t == 1.0 ? 0.0 : t};
+    }
+
     static bool closer_projection(const ProjectedPoint &a,
                                   const ProjectedPoint &b)
     {
@@ -1249,16 +1269,50 @@ struct FastCrossing
                std::tie(b.distance, b.polyline_index, b.segment_index);
     }
 
-    template <typename Visitor>
-    void visit_projections(const Eigen::Vector3d &position, double radius,
-                           const Eigen::Vector3d *unit_dir, double min_dot,
-                           double max_z_offset, Visitor &&visit) const
+    struct SegmentSpan
+    {
+        int first, last, count;
+
+        // FlatBush indexes each segment exactly once.
+        bool contiguous() const { return last - first + 1 == count; }
+    };
+
+    static std::map<int, SegmentSpan> segment_spans(const FlatBush &tree,
+                                                    const std::vector<int> &ids)
+    {
+        std::map<int, SegmentSpan> spans;
+        for (int id : ids) {
+            auto label = tree.label(id);
+            int seg = label[1];
+            auto [it, inserted] =
+                spans.try_emplace(label[0], SegmentSpan{seg, seg, 1});
+            if (!inserted) {
+                auto &span = it->second;
+                span.first = std::min(span.first, seg);
+                span.last = std::max(span.last, seg);
+                ++span.count;
+            }
+        }
+        return spans;
+    }
+
+    static void validate_projection(const Eigen::Vector3d &position,
+                                    double radius, double max_z_offset)
     {
         if (!position.allFinite() || !(radius >= 0.0) ||
             !std::isfinite(max_z_offset)) {
             throw std::invalid_argument("expected a finite position/height "
                                         "limit and a nonnegative radius");
         }
+    }
+
+    // Report at most one eligible projection per polyline.
+    template <typename Visitor>
+    void visit_projections(const Eigen::Vector3d &position, double radius,
+                           const Eigen::Vector3d *unit_dir, double min_dot,
+                           double max_z_offset, Visitor &&visit) const
+    {
+        validate_projection(position, radius, max_z_offset);
         if (!quiver_) {
             return;
         }
@@ -1275,24 +1329,67 @@ struct FastCrossing
             lo[axis] = std::nextafter(position[axis] - span, -inf);
             hi[axis] = std::nextafter(position[axis] + span, inf);
         }
-        // Visit actual hits instead of scanning the min/max envelope, which
-        // can span almost the entire polyline when it loops back near itself.
-        for (int idx : tree.Search(lo[0], lo[1], hi[0], hi[1])) {
-            auto label = tree.label(idx);
-            int pid = label[0], seg = label[1];
+        auto ids = tree.Search(lo[0], lo[1], hi[0], hi[1]);
+        auto spans = segment_spans(tree, ids);
+        // Only disjoint runs need sorting. FlatBush returns insertion
+        // indices, which finish() assigns in (polyline, segment) order.
+        if (std::any_of(spans.begin(), spans.end(), [](const auto &entry) {
+                return !entry.second.contiguous();
+            })) {
+            std::sort(ids.begin(), ids.end());
+        }
+
+        auto it = ids.begin();
+        for (const auto &entry : spans) {
+            int pid = entry.first;
+            const auto &span = entry.second;
             const auto &ruler = *polyline_ruler(pid);
-            auto projection =
-                ruler.nearest_impl(position, seg, seg, unit_dir, min_dot);
-            if (!projection) {
-                continue;
+            std::optional<ProjectedPoint> best;
+            auto project = [&](int first, int last) {
+                auto projection =
+                    unit_dir ? ruler.nearest_impl(position, first, last,
+                                                  unit_dir, min_dot)
+                             : ruler.nearest(position, first, last);
+                if (!projection) {
+                    return;
+                }
+                const auto &[point, distance, segment, t] = *projection;
+                if (!std::isfinite(distance) || distance > radius ||
+                    (max_z_offset > 0.0 &&
+                     std::abs(point[2] - position[2]) > max_z_offset)) {
+                    return;
+                }
+                ProjectedPoint hit{point, distance, pid, segment, t};
+                if (!best || closer_projection(hit, *best)) {
+                    best = hit;
+                }
+            };
+            auto end = it + span.count;
+            if (span.contiguous()) {
+                // Height must be checked before selecting the nearest hit.
+                if (max_z_offset > 0.0) {
+                    for (int seg = span.first; seg <= span.last; ++seg) {
+                        project(seg, seg);
+                    }
+                } else {
+                    project(span.first, span.last);
+                }
+            } else {
+                // A loop can leave and re-enter the box. Skip the gaps.
+                while (it != end) {
+                    int first = tree.label(*it++)[1], last = first;
+                    while (max_z_offset <= 0.0 && it != end &&
+                           tree.label(*it)[1] == last + 1) {
+                        ++last;
+                        ++it;
+                    }
+                    project(first, last);
+                }
             }
-            const auto &[point, distance, segment, t] = *projection;
-            if (!std::isfinite(distance) || distance > radius ||
-                (max_z_offset > 0.0 &&
-                 std::abs(point[2] - position[2]) > max_z_offset)) {
-                continue;
+            it = end;
+            if (best) {
+                visit(*best);
             }
-            visit(ProjectedPoint{point, distance, pid, segment, t});
         }
     }
 

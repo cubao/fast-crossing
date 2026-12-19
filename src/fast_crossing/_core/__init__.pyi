@@ -210,6 +210,9 @@ class ProjectedPoint:
     segment_index: int
     t: float
     @property
+    def offset(self) -> float:
+        """Arc length along the indexed polyline, in meters for WGS84."""
+    @property
     def ref(self) -> tuple[int, float]: ...
 
 class FastCrossing:
@@ -734,8 +737,9 @@ class FastCrossing:
         max_z_offset: float = 0.0,
         direction: numpy.ndarray[numpy.float64[3, 1]] | None = None,
         max_angle_offset: float | None = None,
+        k: int | None = None,
     ) -> list[ProjectedPoint]:
-        """Project onto candidate segments within radius, one hit per polyline."""
+        """Return up to k closest polylines within radius, one projection per line."""
     def nearest_projection(
         self,
         position: numpy.ndarray[numpy.float64[3, 1]],
@@ -1957,4 +1961,4 @@ def snap_onto_2d(
     Snap P onto line segment AB
     """
 
-__version__: str = "0.2.0"
+__version__: str = "0.2.1"

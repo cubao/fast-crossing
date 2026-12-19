@@ -5,7 +5,8 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "fast_crossing"
-version = "0.2.0"
+version = "0.2.1"
+dependencies = ["numpy"]
 description="fast crossing"
 readme = "README.md"
 authors = [
@@ -29,10 +30,10 @@ classifiers = [
 Homepage = "https://fast-crossing.readthedocs.io"
 
 [project.optional-dependencies]
-test = ["pytest", "numpy", "scipy<1.14; python_version < '3.13'"]
+test = ["pytest", "scipy<1.14; python_version < '3.13'"]
 # scipy is only used by one optional test, and pyodide ships scipy>=1.14,
 # which conflicts with the `test` extra above.
-test-pyodide = ["pytest", "numpy"]
+test-pyodide = ["pytest"]
 
 
 [tool.scikit-build]

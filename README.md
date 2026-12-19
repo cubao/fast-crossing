@@ -40,12 +40,31 @@ python -m pip install --no-build-isolation -e . \
   -Ccmake.define.CUBAO_HEADERS_INCLUDE_DIR="$(cd ../headers && pwd)/include"
 ```
 
-See [nearest polyline projection](docs/examples.md) for query examples.
+### Nearest polylines and vertex attributes
+
+`FastCrossing.query(point, radius, k=...)` searches segment bounding boxes,
+then projects onto just the matching segment ranges in C++. Each result
+includes its position, distance, polyline index, segment reference and offset
+along the line. Use `PolylineField` to keep the original Python objects:
+
+```python
+from fast_crossing import Polyline, PolylineField
+
+track = Polyline([[0, 0], [100, 0]], attributes={"time": [10, 30]})
+field = PolylineField([track])
+[hit] = field.nearest([40, 2], radius=3, k=1)
+assert hit.item is track
+assert hit.distance == 2 and hit.offset == 40
+assert track.attribute_at("time", hit.offset) == 18
+```
+
+See [nearest polyline projection](docs/examples.md) for filters, slices,
+intersections and polygon crops.
 
 ### in the browser (pyodide / wasm)
 
 A pyodide wheel is built by the `Wheel on pyodide` job in
-[`.github/workflows/wheels.yml`](.github/workflows/wheels.yml) and published to PyPI
+[`.github/workflows/wheels.yml`](https://github.com/cubao/fast-crossing/blob/master/.github/workflows/wheels.yml) and published to PyPI
 together with the other wheels. Inside pyodide:
 
 ```js
@@ -75,9 +94,9 @@ interpreter, so a Python 3.12 host gets pyodide 0.27.x (ABI 2024_0). Use
 `gen_wheels_json.py` then writes that version into `wheels.json`, and
 `?pyodide_version=` overrides it in the browser.
 
-[`tests/pyodide/index.html`](tests/pyodide/index.html) loads pyodide (by default from
+[`tests/pyodide/index.html`](https://github.com/cubao/fast-crossing/blob/master/tests/pyodide/index.html) loads pyodide (by default from
 the jsdelivr CDN), installs the wheel from `dist/` and runs
-[`tests/test_basic.py`](tests/test_basic.py) in the browser. If the CDN is slow,
+[`tests/test_basic.py`](https://github.com/cubao/fast-crossing/blob/master/tests/test_basic.py) in the browser. If the CDN is slow,
 mirror the runtime once and the page will pick it up automatically:
 
 ```bash
