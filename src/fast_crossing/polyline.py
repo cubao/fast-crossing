@@ -102,26 +102,20 @@ class PolylineSlice(Polyline):
         if s[last] < stop:
             last += 1
 
-        cuts = []
-        for i, j, offset in ((first, first + 1, start), (last, last - 1, stop)):
-            if s[i] == offset:
+        selection = slice(first, last + 1)
+        coords = polyline.coords[selection].copy()
+        samples = {k: v[selection].copy() for k, v in polyline.attributes.items()}
+        absolute = s[selection].copy()
+        for i, offset in ((0, start), (-1, stop)):
+            if absolute[i] == offset:
                 continue
-            # Interpolate from the closer endpoint to retain small offsets
-            # even when the enclosing segment is very long.
-            a, b = (i, j) if abs(offset - s[i]) <= abs(offset - s[j]) else (j, i)
-            t = (offset - s[a]) / (s[b] - s[a])
-            cuts.append((i - first, a, b, t))
-
-        def cut(values: NDArray[np.float64]) -> NDArray[np.float64]:
-            part = values[first : last + 1].copy()
-            for i, a, b, t in cuts:
-                part[i] = values[a] + t * (values[b] - values[a])
-            return part
-
-        local = s[first : last + 1] - start
-        local[0], local[-1] = 0.0, stop - start
-        samples = {name: cut(y) for name, y in polyline.attributes.items()}
-        self._init_line(cut(polyline.coords), local, samples)
+            # Use the same interpolation as ruler.along(). Even a one-ulp
+            # difference can reorder projections onto overlapping lines.
+            coords[i] = PolylineRuler._along(polyline.coords, offset)
+            for name, values in samples.items():
+                values[i] = polyline.attribute_at(name, offset)
+            absolute[i] = offset
+        self._init_line(coords, absolute - start, samples)
         object.__setattr__(self, "source", polyline)
         object.__setattr__(self, "offset_range", (start, stop))
         object.__setattr__(

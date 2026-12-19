@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from fast_crossing import IntervalMap, Polyline, PolylineSlice, as_xyz
+from fast_crossing import IntervalMap, Polyline, PolylineRuler, PolylineSlice, as_xyz
 
 
 def test_interval_map_both_directions():
@@ -105,3 +105,12 @@ def test_short_slice_at_the_start_of_a_long_segment():
     part = PolylineSlice(line, (1, 2))
     np.testing.assert_allclose(part.coords[:, 0], [1, 2])
     np.testing.assert_allclose(part.attributes["time"], [1, 2])
+
+
+def test_slice_endpoints_match_the_ruler_exactly():
+    line = Polyline([[0, 0], [3, 4]], attributes={"time": [0, 17]})
+    ruler = PolylineRuler(line.coords)
+    part = PolylineSlice(line, (2.9, 3.3))
+    for i, offset in enumerate(part.offset_range):
+        np.testing.assert_array_equal(part.coords[i], ruler.along(offset))
+        assert part.attributes["time"][i] == line.attribute_at("time", offset)

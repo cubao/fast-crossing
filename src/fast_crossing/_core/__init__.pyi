@@ -1242,11 +1242,11 @@ class LineSegment:
 class PolylineRuler:
     @staticmethod
     def _along(
-        line: numpy.ndarray[numpy.float64[m, 3], numpy.ndarray.flags.c_contiguous],
+        line: numpy.typing.ArrayLike,
         dist: float,
         *,
         is_wgs84: bool = False,
-    ) -> numpy.ndarray[numpy.float64[3, 1]]:
+    ) -> numpy.typing.NDArray[numpy.float64]:
         """
         Find a point at a specified distance along a polyline.
         """
