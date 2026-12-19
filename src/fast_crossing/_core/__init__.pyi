@@ -1,5 +1,6 @@
 from __future__ import annotations
 import numpy
+import numpy.typing
 import typing
 from . import tf
 
@@ -204,11 +205,14 @@ class Arrow:
         """
 
 class ProjectedPoint:
-    position: numpy.ndarray[numpy.float64[3, 1]]
+    position: numpy.typing.NDArray[numpy.float64]
     distance: float
     polyline_index: int
     segment_index: int
     t: float
+    @property
+    def offset(self) -> float:
+        """Arc length along the indexed polyline, in meters for WGS84."""
     @property
     def ref(self) -> tuple[int, float]: ...
 
@@ -728,17 +732,18 @@ class FastCrossing:
         """Return the inclusive segment-index envelope per polyline."""
     def query(
         self,
-        position: numpy.ndarray[numpy.float64[3, 1]],
+        position: numpy.typing.ArrayLike,
         radius: float,
         *,
         max_z_offset: float = 0.0,
-        direction: numpy.ndarray[numpy.float64[3, 1]] | None = None,
+        direction: numpy.typing.ArrayLike | None = None,
         max_angle_offset: float | None = None,
+        k: int | None = None,
     ) -> list[ProjectedPoint]:
-        """Project onto candidate segments within radius, one hit per polyline."""
+        """Return up to k closest polylines within radius, one projection per line."""
     def nearest_projection(
         self,
-        position: numpy.ndarray[numpy.float64[3, 1]],
+        position: numpy.typing.ArrayLike,
         *,
         radius: float | None = None,
     ) -> ProjectedPoint | None:
@@ -1328,10 +1333,10 @@ class PolylineRuler:
         """
     @staticmethod
     def _ranges(
-        polyline: numpy.ndarray[numpy.float64[m, 3], numpy.ndarray.flags.c_contiguous],
+        polyline: numpy.typing.ArrayLike,
         *,
         is_wgs84: bool = False,
-    ) -> numpy.ndarray[numpy.float64[m, 1]]:
+    ) -> numpy.typing.NDArray[numpy.float64]:
         """
         Calculate cumulative distances along a polyline.
         """
@@ -1351,7 +1356,7 @@ class PolylineRuler:
         """
     def __init__(
         self,
-        coords: numpy.ndarray[numpy.float64[m, 3], numpy.ndarray.flags.c_contiguous],
+        coords: numpy.typing.ArrayLike,
         *,
         is_wgs84: bool = False,
     ) -> None:
@@ -1745,13 +1750,13 @@ class ScanlineHitFilterOptions:
 @typing.overload
 def crop(
     polylines_fc: FastCrossing,
-    polygon: numpy.ndarray[numpy.float64[m, 2], numpy.ndarray.flags.c_contiguous],
+    polygon: numpy.typing.ArrayLike,
     *,
     polygon_fc: FastCrossing,
 ) -> dict[
     int,
     dict[
-        tuple[int, float, float, int, float, float], numpy.ndarray[numpy.float64[m, 3]]
+        tuple[int, float, float, int, float, float], numpy.typing.NDArray[numpy.float64]
     ],
 ]:
     """
@@ -1761,13 +1766,13 @@ def crop(
 @typing.overload
 def crop(
     polylines_fc: FastCrossing,
-    polygon: numpy.ndarray[numpy.float64[m, 2], numpy.ndarray.flags.c_contiguous],
+    polygon: numpy.typing.ArrayLike,
     *,
     is_wgs84: bool = False,
 ) -> dict[
     int,
     dict[
-        tuple[int, float, float, int, float, float], numpy.ndarray[numpy.float64[m, 3]]
+        tuple[int, float, float, int, float, float], numpy.typing.NDArray[numpy.float64]
     ],
 ]:
     """
@@ -1777,7 +1782,7 @@ def crop(
 @typing.overload
 def crop_labels(
     polylines_fc: FastCrossing,
-    polygon: numpy.ndarray[numpy.float64[m, 2], numpy.ndarray.flags.c_contiguous],
+    polygon: numpy.typing.ArrayLike,
     *,
     polygon_fc: FastCrossing,
 ) -> dict[int, list[tuple[int, float, float, int, float, float]]]:
@@ -1788,7 +1793,7 @@ def crop_labels(
 @typing.overload
 def crop_labels(
     polylines_fc: FastCrossing,
-    polygon: numpy.ndarray[numpy.float64[m, 2], numpy.ndarray.flags.c_contiguous],
+    polygon: numpy.typing.ArrayLike,
     *,
     is_wgs84: bool = False,
 ) -> dict[int, list[tuple[int, float, float, int, float, float]]]:
@@ -1957,4 +1962,4 @@ def snap_onto_2d(
     Snap P onto line segment AB
     """
 
-__version__: str = "0.2.0"
+__version__: str = "0.2.1"

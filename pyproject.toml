@@ -5,7 +5,8 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "fast_crossing"
-version = "0.2.0"
+version = "0.2.1"
+dependencies = ["numpy>=1.21"]
 description="fast crossing"
 readme = "README.md"
 authors = [

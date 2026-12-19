@@ -28,6 +28,16 @@ using PolylineChunkLabel = std::tuple<int,    // seg_idx
                                       double  // range
                                       >;
 using PolylineChunkLabels = std::vector<PolylineChunkLabel>;
+inline PolylineChunkLabel chunk_label(const PolylineRuler &ruler, double start,
+                                      double stop)
+{
+    auto [i, t] = ruler.segment_index_t(start);
+    // At a repeated final vertex, segment_index_t would divide by zero.
+    auto [j, u] = stop == ruler.length() ? std::make_pair(ruler.N() - 2, 1.0)
+                                         : ruler.segment_index_t(stop);
+    return {i, t, start, j, u, stop};
+}
+
 inline PolylineChunks
 polyline_in_polygon(const RowVectors &polyline, //
                     const Eigen::Ref<const RowVectorsNx2> &polygon,
@@ -74,9 +84,7 @@ polyline_in_polygon(const RowVectors &polyline, //
             if (r2 <= r1 || mask[i] == 0) {
                 continue;
             }
-            auto [seg1, t1] = ruler.segment_index_t(r1);
-            auto [seg2, t2] = ruler.segment_index_t(r2);
-            ret.emplace(std::make_tuple(seg1, t1, r1, seg2, t2, r2),
+            ret.emplace(chunk_label(ruler, r1, r2),
                         ruler.lineSliceAlong(r1, r2));
         }
     }
@@ -137,9 +145,7 @@ polyline_chunks_in_polygon(const RowVectors &polyline, //
         if (r2 <= r1 || mask[i] == 0) {
             continue;
         }
-        auto [seg1, t1] = ruler.segment_index_t(r1);
-        auto [seg2, t2] = ruler.segment_index_t(r2);
-        ret.emplace_back(seg1, t1, r1, seg2, t2, r2);
+        ret.push_back(chunk_label(ruler, r1, r2));
     }
     return ret;
 }
