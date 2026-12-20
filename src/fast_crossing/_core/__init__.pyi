@@ -257,7 +257,7 @@ class FastCrossing:
         :param point_index: Index of the point within the polyline
         :return: Arrow (position and direction)
         """
-    def bush(self, autobuild: bool = True) -> ...:
+    def bush(self, autobuild: bool = True) -> FlatBush | None:
         """
         Export the internal FlatBush index.
 
@@ -884,6 +884,15 @@ class FlatBush:
         :param min: Vector of [minX, minY]
         :param max: Vector of [maxX, maxY]
         :return: Vector of indices of items within the search box
+        """
+    def search_batch(
+        self, windows: numpy.ndarray | typing.Sequence[typing.Sequence[float]]
+    ) -> tuple[numpy.ndarray, numpy.ndarray]:
+        """
+        Search N x 2 points or N x 4 [minX, minY, maxX, maxY] windows.
+
+        Return NumPy intp arrays (ids, offsets). Row i has the same order as
+        search() in ids[offsets[i]:offsets[i + 1]].
         """
     def size(self) -> int:
         """
@@ -1961,4 +1970,4 @@ def snap_onto_2d(
     Snap P onto line segment AB
     """
 
-__version__: str = "0.2.1"
+__version__: str = "0.2.2"

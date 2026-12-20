@@ -302,7 +302,14 @@ struct FastCrossing
             return;
         }
         auto &polylines = quiver_->polylines();
-        bush_ = FlatBush(polylines.size());
+        size_t segments = 0;
+        for (const auto &pair : polylines) {
+            segments += std::max(0, pair.second.N() - 1);
+        }
+        if (segments > std::numeric_limits<int>::max()) {
+            throw std::length_error("Too many segments for FlatBush");
+        }
+        bush_.emplace(static_cast<int>(segments));
         min_xy_scale_.setOnes();
         if (is_wgs84_) {
             min_xy_scale_.setConstant(std::numeric_limits<double>::infinity());

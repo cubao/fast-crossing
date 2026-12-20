@@ -38,8 +38,8 @@ using namespace pybind11::literals;
 
 PYBIND11_MODULE(_core, m)
 {
-    cubao::bind_fast_crossing(m);
     cubao::bind_flatbush(m);
+    cubao::bind_fast_crossing(m);
     cubao::bind_nanoflann_kdtree(m);
     cubao::bind_quiver(m);
     cubao::bind_polyline_ruler(m);

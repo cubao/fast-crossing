@@ -138,10 +138,15 @@ benchmark_batch_query:
 		--num_polylines=394 --num_segments=4160
 .PHONY: benchmark_batch_query
 
+benchmark_flatbush:
+	$(PYTHON) benchmarks/benchmark_flatbush.py
+.PHONY: benchmark_flatbush
+
 .PHONY: benchmark_point_in_polygon
 
 SYNC_OUTPUT_DIR ?= headers/include/cubao
 sync_headers:
+	cp src/packedrtree.hpp $(SYNC_OUTPUT_DIR)/../packedrtree.hpp
 	cp src/densify_polyline.hpp $(SYNC_OUTPUT_DIR)
 	cp src/fast_crossing.hpp $(SYNC_OUTPUT_DIR)
 	cp src/flatbush.h $(SYNC_OUTPUT_DIR)

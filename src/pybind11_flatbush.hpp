@@ -24,6 +24,9 @@ using rvp = py::return_value_policy;
 CUBAO_INLINE void bind_flatbush(py::module &m)
 {
     using FlatBush = flatbush::FlatBush<double>;
+    using Windows =
+        Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
+    using Indices = Eigen::Matrix<Eigen::Index, Eigen::Dynamic, 1>;
     py::class_<FlatBush>(m, "FlatBush", py::module_local())
         .def(py::init<>(), "Initialize an empty FlatBush index.")
         .def(py::init<int>(), "reserve"_a,
@@ -124,6 +127,43 @@ CUBAO_INLINE void bind_flatbush(py::module &m)
             ":param min: Vector of [minX, minY]\n"
             ":param max: Vector of [maxX, maxY]\n"
             ":return: Vector of indices of items within the search box")
+        .def(
+            "search_batch",
+            [](const FlatBush &self, const Windows &windows) {
+                const auto n = windows.rows();
+                const bool points = windows.cols() == 2;
+                if (!points && windows.cols() != 4 &&
+                    !(n == 0 && windows.cols() == 1)) {
+                    throw std::invalid_argument(
+                        "Expected an N x 2 or N x 4 array");
+                }
+                // A plain Eigen matrix owns its input. Keep the immutable
+                // index alive independently of FlatBush and FastCrossing.
+                auto tree = self.snapshot();
+                py::gil_scoped_release release;
+                std::vector<int> hits;
+                hits.reserve(n);
+                Indices offsets(n + 1);
+                offsets[0] = 0;
+                for (Eigen::Index i = 0; i < n; ++i) {
+                    const auto q = windows.row(i);
+                    double x = q[0], y = q[1];
+                    double u = points ? x : q[2], v = points ? y : q[3];
+                    if (!(x <= u && y <= v)) {
+                        throw std::invalid_argument("Expected ordered bounds");
+                    }
+                    if (tree)
+                        tree->append_matches({x, y, u, v, 0}, hits);
+                    offsets[i + 1] = hits.size();
+                }
+                Indices ids = Eigen::VectorXi::Map(hits.data(), hits.size())
+                                  .cast<Eigen::Index>();
+                return std::make_pair(std::move(ids), std::move(offsets));
+            },
+            "windows"_a,
+            "Search N x 2 points or N x 4 [minX, minY, maxX, maxY] windows.\n\n"
+            "Return NumPy intp arrays (ids, offsets). Row i has the same order "
+            "as search() in ids[offsets[i]:offsets[i + 1]].")
         .def("size", &FlatBush::Size,
              "Get the number of items in the index.\n\n"
              ":return: Number of items in the index");

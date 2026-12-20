@@ -61,6 +61,14 @@ assert track.attribute_at("time", hit.offset) == 18
 See [nearest polyline projection](docs/examples.md) for filters, slices,
 intersections and polygon crops.
 
+### Batch bounding box queries
+
+`crossing.bush().search_batch(windows)` searches the segment index for
+multiple XY points or rectangles in one call. Use the returned NumPy
+arrays to look up each window's matches with `ids[offsets[i]:offsets[i+1]]`.
+See [the example](docs/examples.md#search-multiple-windows) and
+[the benchmark](https://github.com/cubao/fast-crossing/blob/master/benchmarks/benchmark_flatbush.py).
+
 ### in the browser (pyodide / wasm)
 
 A pyodide wheel is built by the `Wheel on pyodide` job in
