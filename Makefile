@@ -44,7 +44,7 @@ test_in_dev_container:
 
 PYTHON ?= python3
 build:
-	$(PYTHON) -m pip install scikit_build_core pyproject_metadata pathspec pybind11
+	$(PYTHON) -m pip install scikit_build_core pyproject_metadata pathspec pybind11 "cubao-headers>=0.1.3"
 	CMAKE_BUILD_PARALLEL_LEVEL=$(NUM_JOBS) $(PYTHON) -m pip install --no-build-isolation -Ceditable.rebuild=true -Cbuild-dir=build -ve.
 python_install:
 	$(PYTHON) -m pip install . --verbose
@@ -138,18 +138,20 @@ benchmark_batch_query:
 		--num_polylines=394 --num_segments=4160
 .PHONY: benchmark_batch_query
 
+benchmark_flatbush:
+	$(PYTHON) benchmarks/benchmark_flatbush.py
+.PHONY: benchmark_flatbush
+
 .PHONY: benchmark_point_in_polygon
 
 SYNC_OUTPUT_DIR ?= headers/include/cubao
 sync_headers:
 	cp src/densify_polyline.hpp $(SYNC_OUTPUT_DIR)
 	cp src/fast_crossing.hpp $(SYNC_OUTPUT_DIR)
-	cp src/flatbush.h $(SYNC_OUTPUT_DIR)
 	cp src/kd_quiver.hpp $(SYNC_OUTPUT_DIR)
 	cp src/nanoflann_kdtree.hpp $(SYNC_OUTPUT_DIR)
 	cp src/polyline_in_polygon.hpp $(SYNC_OUTPUT_DIR)
 	cp src/pybind11_fast_crossing.hpp $(SYNC_OUTPUT_DIR)
-	cp src/pybind11_flatbush.hpp $(SYNC_OUTPUT_DIR)
 	cp src/pybind11_nanoflann_kdtree.hpp $(SYNC_OUTPUT_DIR)
 	cp src/pybind11_quiver.hpp $(SYNC_OUTPUT_DIR)
 	cp src/quiver.hpp $(SYNC_OUTPUT_DIR)

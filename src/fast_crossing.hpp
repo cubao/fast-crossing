@@ -14,7 +14,7 @@
 #include <limits>
 #include <cmath>
 
-#include "flatbush.h"
+#include <cubao/flatbush.h>
 #include "polyline_ruler.hpp"
 #include "kd_quiver.hpp"
 #include "point_in_polygon.hpp"
@@ -302,7 +302,14 @@ struct FastCrossing
             return;
         }
         auto &polylines = quiver_->polylines();
-        bush_ = FlatBush(polylines.size());
+        size_t segments = 0;
+        for (const auto &pair : polylines) {
+            segments += std::max(0, pair.second.N() - 1);
+        }
+        if (segments > std::numeric_limits<int>::max()) {
+            throw std::length_error("Too many segments for FlatBush");
+        }
+        bush_.emplace(static_cast<int>(segments));
         min_xy_scale_.setOnes();
         if (is_wgs84_) {
             min_xy_scale_.setConstant(std::numeric_limits<double>::infinity());
@@ -904,9 +911,11 @@ struct FastCrossing
             ii = ii_dd.first;
             dd = ii_dd.second;
         }
-        auto vec_ii = point_index(ii);
-        return {Eigen::Map<const IntNx2>(vec_ii[0].data(), vec_ii.size(), 2),
-                dd};
+        IntNx2 labels(ii.size(), 2);
+        for (Eigen::Index i = 0; i < ii.size(); ++i) {
+            labels.row(i) = point_index(ii[i]).transpose();
+        }
+        return {std::move(labels), std::move(dd)};
     }
 
     // --- batch queries -------------------------------------------------

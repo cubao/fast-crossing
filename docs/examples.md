@@ -65,6 +65,31 @@ for pid, (first, last) in crossing.within_segment_ranges(
 Use `within(min=..., max=..., segment_wise=True)` for the individual
 `(polyline_index, segment_index)` labels.
 
+## Search multiple windows
+
+`FastCrossing.bush()` gives access to the segment index. Use
+`FlatBush.search_batch()` with an N × 4 array of `[xmin, ymin, xmax, ymax]`
+windows or an N × 2 array of `[x, y]` points. A boundary touch counts as a
+hit. A hit identifies a segment whose XY **bounding box** meets the window.
+
+```python
+import numpy as np
+
+tree = crossing.bush()
+windows = np.array([[40, 0, 41, 1], [40, 2, 41, 3], [40, 5, 41, 6]])
+ids, offsets = tree.search_batch(windows)
+assert offsets.tolist() == [0, 1, 1, 2]  # The middle window has no hits.
+assert tree.labels()[ids].tolist() == [[7, 0], [9, 0]]
+for i, window in enumerate(windows):
+    assert ids[offsets[i] : offsets[i + 1]].tolist() == tree.search(window)
+```
+
+Both output arrays have dtype `np.intp` and remain valid after the tree
+is released. The search copies the windows and releases the Python GIL
+during traversal. IDs refer to insertion order in `boxes()` and `labels()`.
+Reacquire the tree and its box and label views after adding polylines.
+Traversal order can change when the tree is rebuilt.
+
 ## Attach attributes and index a slice
 
 `Polyline` takes a snapshot of Cartesian XY or XYZ coordinates and one

@@ -31,7 +31,10 @@ pip install git+https://github.com/cubao/fast-crossing.git
 
 (you can build wheels for later reuse by ` pip wheel git+https://github.com/cubao/fast-crossing.git`)
 
-To develop against a sibling `headers` checkout before its next release,
+Source builds automatically install `cubao-headers>=0.1.3` for the packed
+Hilbert R-tree and FlatBush bindings. Installed wheels only require NumPy.
+
+To develop against a sibling `headers` checkout with these APIs,
 install the build tools (`scikit-build-core` and `pybind11`) in your environment,
 then run from the `fast-crossing` repository:
 
@@ -60,6 +63,14 @@ assert track.attribute_at("time", hit.offset) == 18
 
 See [nearest polyline projection](docs/examples.md) for filters, slices,
 intersections and polygon crops.
+
+### Batch bounding box queries
+
+`crossing.bush().search_batch(windows)` searches the segment index for
+multiple XY points or rectangles in one call. Use the returned NumPy
+arrays to look up each window's matches with `ids[offsets[i]:offsets[i+1]]`.
+See [the example](docs/examples.md#search-multiple-windows) and
+[the benchmark](https://github.com/cubao/fast-crossing/blob/master/benchmarks/benchmark_flatbush.py).
 
 ### in the browser (pyodide / wasm)
 

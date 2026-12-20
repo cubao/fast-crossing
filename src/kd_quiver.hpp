@@ -270,7 +270,7 @@ struct KdQuiver : Quiver
                 ret.push_back(indexes[i]);
             }
         }
-        return Eigen::VectorXi::Map(&ret[0], ret.size());
+        return Eigen::VectorXi::Map(ret.data(), ret.size());
     }
     static Eigen::VectorXd select_by_mask(const Eigen::VectorXd &norms,
                                           const Eigen::VectorXi &mask)
@@ -282,7 +282,7 @@ struct KdQuiver : Quiver
                 ret.push_back(norms[i]);
             }
         }
-        return Eigen::VectorXd::Map(&ret[0], ret.size());
+        return Eigen::VectorXd::Map(ret.data(), ret.size());
     }
 
     Eigen::VectorXi filter(const Eigen::VectorXi &hits, //

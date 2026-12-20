@@ -18,7 +18,7 @@
 #include "fast_crossing.hpp"
 #include "polyline_in_polygon.hpp"
 #include "pybind11_fast_crossing.hpp"
-#include "pybind11_flatbush.hpp"
+#include <cubao/pybind11_flatbush.hpp>
 #include "pybind11_nanoflann_kdtree.hpp"
 #include "pybind11_quiver.hpp"
 
@@ -38,8 +38,8 @@ using namespace pybind11::literals;
 
 PYBIND11_MODULE(_core, m)
 {
-    cubao::bind_fast_crossing(m);
     cubao::bind_flatbush(m);
+    cubao::bind_fast_crossing(m);
     cubao::bind_nanoflann_kdtree(m);
     cubao::bind_quiver(m);
     cubao::bind_polyline_ruler(m);

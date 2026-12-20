@@ -10,6 +10,23 @@ To upgrade `fast-crossing` to the latest version, use pip:
 pip install -U fast-crossing
 ```
 
+## Version 0.2.2
+
+*   Build against `cubao-headers>=0.1.3` for the shared packed R-tree,
+    FlatBush and its Python bindings. NumPy remains the only runtime dependency.
+*   Speed up `FlatBush` and `FastCrossing` construction by sorting compact
+    Hilbert keys and reserving space for every segment. Re-rank dense clusters
+    locally when distant outliers collapse their keys.
+*   Scan sibling boxes together and collect fully covered subtrees in one
+    pass. Insertion IDs, labels and segment directions stay unchanged.
+    Unsorted search results can appear in a different order.
+*   Add `FlatBush.search_batch()` for points and rectangles. It returns
+    NumPy IDs and offsets in the same per-window order as `search()`.
+    Calling `finish()` repeatedly is safe. After adding more boxes, call
+    `finish()` again before searching.
+*   Return empty labels and distances safely when a `nearest()` radius
+    query or filter yields no vertices.
+
 ## Version 0.2.1
 
 *   Group segment bbox hits into contiguous runs for `FastCrossing.query()`
