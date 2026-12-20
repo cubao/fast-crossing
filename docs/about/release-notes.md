@@ -12,6 +12,8 @@ pip install -U fast-crossing
 
 ## Version 0.2.2
 
+*   Build against `cubao-headers>=0.1.3` for the shared packed R-tree,
+    FlatBush and its Python bindings. NumPy remains the only runtime dependency.
 *   Speed up `FlatBush` and `FastCrossing` construction by sorting compact
     Hilbert keys and reserving space for every segment. Re-rank dense clusters
     locally when distant outliers collapse their keys.

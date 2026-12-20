@@ -18,7 +18,7 @@
 #include "fast_crossing.hpp"
 #include "polyline_in_polygon.hpp"
 #include "pybind11_fast_crossing.hpp"
-#include "pybind11_flatbush.hpp"
+#include <cubao/pybind11_flatbush.hpp>
 #include "pybind11_nanoflann_kdtree.hpp"
 #include "pybind11_quiver.hpp"
 

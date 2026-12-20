@@ -14,7 +14,7 @@
 #include <limits>
 #include <cmath>
 
-#include "flatbush.h"
+#include <cubao/flatbush.h>
 #include "polyline_ruler.hpp"
 #include "kd_quiver.hpp"
 #include "point_in_polygon.hpp"

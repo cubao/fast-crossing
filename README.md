@@ -31,7 +31,10 @@ pip install git+https://github.com/cubao/fast-crossing.git
 
 (you can build wheels for later reuse by ` pip wheel git+https://github.com/cubao/fast-crossing.git`)
 
-To develop against a sibling `headers` checkout before its next release,
+Source builds automatically install `cubao-headers>=0.1.3` for the packed
+Hilbert R-tree and FlatBush bindings. Installed wheels only require NumPy.
+
+To develop against a sibling `headers` checkout with these APIs,
 install the build tools (`scikit-build-core` and `pybind11`) in your environment,
 then run from the `fast-crossing` repository:
 
