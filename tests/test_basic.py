@@ -1107,6 +1107,21 @@ def __queries(num: int = 300, seed: int = 11):
     return llas, dirs
 
 
+def test_nearest_empty_results():
+    fc = FastCrossing()
+    fc.add_polyline([[0, 0, 0], [2, 0, 0]])
+    position = [1, 0, 0]
+    # Neither vertex is in the smaller radius. Both are in the larger
+    # radius, but the height filter rejects them.
+    height = Quiver.FilterParams().z_slots([3, 4])
+    for labels, distances in (
+        fc.nearest(position, radius=0.1),
+        fc.nearest(position, radius=2, filter=([1, 0, 0], height)),
+    ):
+        assert labels.shape == (0, 2)
+        assert distances.shape == (0,)
+
+
 def test_nearest_batch():
     fc, _ = __batch_test_index()
     llas, _ = __queries()

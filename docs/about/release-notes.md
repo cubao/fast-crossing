@@ -22,6 +22,8 @@ pip install -U fast-crossing
     NumPy IDs and offsets in the same per-window order as `search()`.
     Calling `finish()` repeatedly is safe. After adding more boxes, call
     `finish()` again before searching.
+*   Return empty labels and distances safely when a `nearest()` radius
+    query or filter yields no vertices.
 
 ## Version 0.2.1
 

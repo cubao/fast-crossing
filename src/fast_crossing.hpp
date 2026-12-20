@@ -911,9 +911,11 @@ struct FastCrossing
             ii = ii_dd.first;
             dd = ii_dd.second;
         }
-        auto vec_ii = point_index(ii);
-        return {Eigen::Map<const IntNx2>(vec_ii[0].data(), vec_ii.size(), 2),
-                dd};
+        IntNx2 labels(ii.size(), 2);
+        for (Eigen::Index i = 0; i < ii.size(); ++i) {
+            labels.row(i) = point_index(ii[i]).transpose();
+        }
+        return {std::move(labels), std::move(dd)};
     }
 
     // --- batch queries -------------------------------------------------
